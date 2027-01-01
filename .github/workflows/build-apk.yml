@@ -2,44 +2,45 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
 
-      - name: Setup Java 17
+      - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install dependencies
+      - name: Install Dependencies
         working-directory: ./mobile
         run: npm install
 
-      - name: Build Android Bundle & APK
+      - name: Prebuild Android
         working-directory: ./mobile
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build Android Release APK
+        working-directory: ./mobile/android
         run: |
-          npx expo prebuild --platform android --clean
-          cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: reza-smart-home-apk
           path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 7
