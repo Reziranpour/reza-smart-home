@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.expo/
+
+# Native builds
+android/app/build/
+ios/build/
+*.apk
+*.ipa
+
+# Expo
+.expo-shared/
+web-build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env
+.env
+.env.local
