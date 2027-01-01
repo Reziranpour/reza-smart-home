@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reza Smart Home",
     "slug": "reza-smart-home",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,11 @@
         "backgroundColor": "#0F172A"
       },
       "package": "com.reza.smarthome",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "versionCode": 2,
+      "compileSdkVersion": 34,
+      "targetSdkVersion": 34,
+      "minSdkVersion": 24
     },
     "plugins": [
       "expo-router",
