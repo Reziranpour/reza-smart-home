@@ -31,7 +31,13 @@ jobs:
         working-directory: mobile
         run: npx expo prebuild --platform android --clean
 
-      - name: Build Debug APK
+      - name: Bundle Assets into Android
+        working-directory: mobile
+        run: |
+          mkdir -p android/app/src/main/assets
+          npx react-native bundle --platform android --dev false --entry-file index.ts --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
+
+      - name: Build Standalone Debug APK
         working-directory: mobile/android
         run: ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m"
 
