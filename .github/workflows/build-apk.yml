@@ -31,15 +31,11 @@ jobs:
         working-directory: mobile
         run: npx expo prebuild --platform android --clean
 
-      - name: Bundle JavaScript Offline Assets
-        working-directory: mobile
-        run: |
-          mkdir -p android/app/src/main/assets
-          npx expo export:embed --platform android --dev false --entry-file node_modules/expo/AppEntry.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
-
-      - name: Build Debug APK
+      - name: Force Bundle inside Debug build
         working-directory: mobile/android
-        run: ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m"
+        run: |
+          sed -i 's/project.ext.react = \[/project.ext.react = \[\n    bundleInDebug: true,/' app/build.gradle
+          ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
