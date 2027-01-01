@@ -1,85 +1,103 @@
 import Paho from 'paho-mqtt';
 
-const MQTT_HOST = 'c1ed11f1.aka.eu-central-1.emqxsl.com';
-const MQTT_PORT = 8084;
-const MQTT_PATH = '/mqtt';
-const MQTT_USER = 'rez';
-const MQTT_PASS = '1234567890';
+interface SensorData {
+  temp: number;
+  hum: number;
+}
 
 class MqttService {
   private client: Paho.Client | null = null;
-  private isConnected = false;
-  private onMessageCallback: ((topic: string, message: string) => void) | null = null;
+  private isConnected: boolean = false;
+  private onDataCallback: ((data: SensorData) => void) | null = null;
+  private onRelayStateCallback: ((state: boolean) => void) | null = null;
   private onStatusChangeCallback: ((connected: boolean) => void) | null = null;
 
-  connect() {
-    if (this.isConnected) return;
+  connect(username: string, password: string) {
+    const host = 'c1ed11f1.aka.eu-central-1.emqxsl.com';
+    const port = 8084; // پورت ایمن WSS بروکر EMQX
+    const path = '/mqtt';
+    const clientId = 'RezaMobileApp_' + Math.random().toString(16).substring(2, 8);
 
-    const clientId = `RN_Reza_${Math.random().toString(16).substring(2, 8)}`;
-    this.client = new Paho.Client(MQTT_HOST, Number(MQTT_PORT), MQTT_PATH, clientId);
+    this.client = new Paho.Client(host, port, path, clientId);
 
     this.client.onConnectionLost = (responseObject) => {
       console.log('MQTT Connection Lost:', responseObject.errorMessage);
       this.isConnected = false;
       if (this.onStatusChangeCallback) this.onStatusChangeCallback(false);
-      setTimeout(() => this.connect(), 3000);
     };
 
     this.client.onMessageArrived = (message) => {
-      if (this.onMessageCallback) {
-        this.onMessageCallback(message.destinationName, message.payloadString);
+      const topic = message.destinationName;
+      const payload = message.payloadString;
+
+      if (topic === 'reza/home/telemetry') {
+        try {
+          const parsed = JSON.parse(payload);
+          if (this.onDataCallback) {
+            this.onDataCallback({
+              temp: Number(parsed.temp) || 0,
+              hum: Number(parsed.hum) || 0,
+            });
+          }
+        } catch (e) {
+          console.error('Failed to parse telemetry', e);
+        }
+      } else if (topic === 'reza/home/relay/state') {
+        if (this.onRelayStateCallback) {
+          this.onRelayStateCallback(payload.toUpperCase() === 'ON');
+        }
       }
     };
 
     const options: Paho.ConnectionOptions = {
       timeout: 10,
-      useSSL: true,
-      userName: MQTT_USER,
-      password: MQTT_PASS,
       keepAliveInterval: 30,
       cleanSession: true,
+      useSSL: true, // اتصال ایمن WSS
+      userName: username,
+      password: password,
       onSuccess: () => {
-        console.log('MQTT Connected Successfully!');
+        console.log('Connected to EMQX Broker');
         this.isConnected = true;
         if (this.onStatusChangeCallback) this.onStatusChangeCallback(true);
-        this.subscribe('reza_home/relay1/status');
-        this.subscribe('reza_home/sensors');
+
+        // سابسکرایب به داده‌های برد
+        this.client?.subscribe('reza/home/telemetry', { qos: 0 });
+        this.client?.subscribe('reza/home/relay/state', { qos: 0 });
+        this.client?.subscribe('reza/home/status', { qos: 0 });
       },
       onFailure: (err) => {
-        console.log('MQTT Connection Failed:', err.errorMessage);
+        console.error('MQTT Connection Failed:', err.errorMessage);
         this.isConnected = false;
         if (this.onStatusChangeCallback) this.onStatusChangeCallback(false);
-        setTimeout(() => this.connect(), 4000);
       },
     };
 
-    try {
-      this.client.connect(options);
-    } catch (e) {
-      console.log('Connect error:', e);
-    }
+    this.client.connect(options);
   }
 
-  subscribe(topic: string) {
+  setRelay(turnOn: boolean) {
     if (this.client && this.isConnected) {
-      this.client.subscribe(topic);
+      const message = new Paho.Message(turnOn ? 'ON' : 'OFF');
+      message.destinationName = 'reza/home/relay/set';
+      this.client.send(message);
     }
   }
 
-  publish(topic: string, message: string) {
-    if (this.client && this.isConnected) {
-      const msg = new Paho.Message(message);
-      msg.destinationName = topic;
-      this.client.send(msg);
-    }
+  setOnData(callback: (data: SensorData) => void) {
+    this.onDataCallback = callback;
   }
 
-  setOnMessage(callback: (topic: string, message: string) => void) {
-    this.onMessageCallback = callback;
+  setOnRelayState(callback: (state: boolean) => void) {
+    this.onRelayStateCallback = callback;
   }
 
   setOnStatusChange(callback: (connected: boolean) => void) {
     this.onStatusChangeCallback = callback;
+  }
+
+  getConnected(): boolean {
+    return this.isConnected;
   }
 }
 

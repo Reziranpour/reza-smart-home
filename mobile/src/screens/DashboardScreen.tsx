@@ -1,181 +1,103 @@
 import React, { useEffect, useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  SafeAreaView,
-  StatusBar,
-  ScrollView,
-  Switch,
-  ActivityIndicator,
-  Platform
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar } from 'react-native';
 import { mqttService } from '../api/mqttService';
 
-export function DashboardScreen() {
-  const [isConnected, setIsConnected] = useState(false);
-  const [relayState, setRelayState] = useState(false);
-  const [temperature, setTemperature] = useState('--');
-  const [humidity, setHumidity] = useState('--');
-  const [loadingRelay, setLoadingRelay] = useState(false);
+// نام کاربری و رمز عبوری که در پنل EMQX ساختی را اینجا قرار بده
+const MQTT_USER = "rez";
+const MQTT_PASS = "1234567890";
+
+export const DashboardScreen = () => {
+  const [connected, setConnected] = useState(false);
+  const [temp, setTemp] = useState<number | null>(null);
+  const [hum, setHum] = useState<number | null>(null);
+  const [relay, setRelay] = useState(false);
 
   useEffect(() => {
-    mqttService.setOnStatusChange((connected) => {
-      setIsConnected(connected);
+    mqttService.setOnStatusChange((status) => {
+      setConnected(status);
     });
 
-    mqttService.setOnMessage((topic, message) => {
-      if (topic === 'reza_home/relay1/status') {
-        setRelayState(message === 'ON');
-        setLoadingRelay(false);
-      } else if (topic === 'reza_home/sensors') {
-        try {
-          const data = JSON.parse(message);
-          if (data.temperature !== undefined) setTemperature(data.temperature.toString());
-          if (data.humidity !== undefined) setHumidity(data.humidity.toString());
-        } catch (e) {
-          console.log('JSON parse error:', e);
-        }
-      }
+    mqttService.setOnData((data) => {
+      setTemp(data.temp);
+      setHum(data.hum);
     });
 
-    mqttService.connect();
+    mqttService.setOnRelayState((state) => {
+      setRelay(state);
+    });
+
+    mqttService.connect(MQTT_USER, MQTT_PASS);
   }, []);
 
-  const toggleRelay = (value: boolean) => {
-    setLoadingRelay(true);
-    const command = value ? 'ON' : 'OFF';
-    mqttService.publish('reza_home/relay1/set', command);
-    // تایم‌اوت محافظتی در صورت عدم دریافت تاییدیه رله
-    setTimeout(() => {
-      setLoadingRelay(false);
-    }, 4000);
+  const toggleRelay = () => {
+    const newState = !relay;
+    setRelay(newState);
+    mqttService.setRelay(newState);
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B132B" />
-      
-      {/* هدر مدرن با نشانگر پالس اتصال */}
+      <StatusBar barStyle="light-content" />
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>خانه هوشمند رضا</Text>
-          <Text style={styles.headerSubtitle}>کنترل مرکزی و پایش محیط</Text>
-        </View>
+        <Text style={styles.title}>خانه هوشمند رضا</Text>
         <View style={styles.statusBadge}>
-          <View style={[styles.statusDot, { backgroundColor: isConnected ? '#10B981' : '#EF4444' }]} />
-          <Text style={styles.statusText}>{isConnected ? 'آنلاین' : 'آفلاین'}</Text>
+          <View style={[styles.statusDot, { backgroundColor: connected ? '#10B981' : '#EF4444' }]} />
+          <Text style={styles.statusText}>{connected ? 'آنلاین (MQTT)' : 'در حال اتصال...'}</Text>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
-        {/* کارت‌های شیشه‌ای وضعیت اقلیم و سنسورها */}
-        <View style={styles.sensorRow}>
-          <View style={[styles.sensorCard, styles.tempGlow]}>
-            <Text style={styles.sensorIcon}>🌡️</Text>
-            <Text style={styles.sensorLabel}>دمای اتاق</Text>
-            <View style={styles.valueRow}>
-              <Text style={styles.sensorValue}>{temperature}</Text>
-              <Text style={styles.unitText}>°C</Text>
-            </View>
-          </View>
-
-          <View style={[styles.sensorCard, styles.humGlow]}>
-            <Text style={styles.sensorIcon}>💧</Text>
-            <Text style={styles.sensorLabel}>رطوبت هوا</Text>
-            <View style={styles.valueRow}>
-              <Text style={styles.sensorValue}>{humidity}</Text>
-              <Text style={styles.unitText}>%</Text>
-            </View>
-          </View>
+      <View style={styles.cardContainer}>
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>دما</Text>
+          <Text style={styles.cardValue}>{temp !== null ? `${temp} °C` : '--'}</Text>
         </View>
 
-        {/* کلید کنترل رله / روشنایی */}
-        <View style={styles.controlCard}>
-          <View style={styles.controlInfo}>
-            <View style={styles.deviceTitleRow}>
-              <Text style={styles.deviceIcon}>💡</Text>
-              <Text style={styles.controlTitle}>روشنایی و کلید اصلی (رله)</Text>
-            </View>
-            <Text style={styles.controlSubtitle}>
-              {relayState ? 'در مدار و فعال' : 'خاموش و غیرفعال'}
-            </Text>
-          </View>
-          
-          <View style={styles.controlAction}>
-            {loadingRelay ? (
-              <ActivityIndicator size="small" color="#38BDF8" />
-            ) : (
-              <Switch
-                trackColor={{ false: '#334155', true: '#10B981' }}
-                thumbColor={relayState ? '#FFFFFF' : '#94A3B8'}
-                ios_backgroundColor="#334155"
-                onValueChange={toggleRelay}
-                value={relayState}
-                disabled={!isConnected}
-              />
-            )}
-          </View>
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>رطوبت</Text>
+          <Text style={styles.cardValue}>{hum !== null ? `${hum} %` : '--'}</Text>
         </View>
+      </View>
 
-        {/* کارت وضعیت سیستمی و راهنما */}
-        <View style={styles.systemCard}>
-          <Text style={styles.systemTitle}>وضعیت ماژول سخت‌افزاری</Text>
-          <View style={styles.systemItem}>
-            <Text style={styles.systemKey}>پروتکل ارتباطی:</Text>
-            <Text style={styles.systemVal}>MQTT WSS (SSL/TLS)</Text>
-          </View>
-          <View style={styles.systemItem}>
-            <Text style={styles.systemKey}>پین کنترل فرمان:</Text>
-            <Text style={styles.systemVal}>GPIO 18 (Active-Low)</Text>
-          </View>
-          <View style={styles.systemItem}>
-            <Text style={styles.systemKey}>سنسور اقلیمی:</Text>
-            <Text style={styles.systemVal}>DHT11 (GPIO 4)</Text>
-          </View>
-        </View>
-
-      </ScrollView>
+      <View style={styles.controlSection}>
+        <Text style={styles.sectionTitle}>کنترل رله</Text>
+        <TouchableOpacity
+          style={[styles.relayButton, { backgroundColor: relay ? '#10B981' : '#374151' }]}
+          onPress={toggleRelay}
+          disabled={!connected}
+        >
+          <Text style={styles.relayButtonText}>
+            {relay ? 'روشن (خاموش کردن)' : 'خاموش (روشن کردن)'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
-}
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#070D1E',
+    backgroundColor: '#111827',
+    padding: 20,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'android' ? 20 : 10,
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    marginVertical: 20,
   },
-  headerTitle: {
+  title: {
     fontSize: 22,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    letterSpacing: 0.5,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
+    fontWeight: 'bold',
+    color: '#F9FAFB',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    backgroundColor: '#1F2937',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
   },
   statusDot: {
     width: 8,
@@ -184,119 +106,51 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   statusText: {
-    color: '#E2E8F0',
+    color: '#D1D5DB',
     fontSize: 12,
-    fontWeight: '600',
   },
-  scrollContent: {
-    padding: 20,
-  },
-  sensorRow: {
+  cardContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginVertical: 15,
   },
-  sensorCard: {
-    flex: 1,
-    backgroundColor: '#0F172A',
-    borderRadius: 20,
-    padding: 18,
-    marginHorizontal: 6,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  tempGlow: {
-    borderColor: 'rgba(239, 68, 68, 0.25)',
-  },
-  humGlow: {
-    borderColor: 'rgba(56, 189, 248, 0.25)',
-  },
-  sensorIcon: {
-    fontSize: 24,
-    marginBottom: 10,
-  },
-  sensorLabel: {
-    color: '#94A3B8',
-    fontSize: 13,
-    marginBottom: 8,
-    fontWeight: '500',
-  },
-  valueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  sensorValue: {
-    color: '#F8FAFC',
-    fontSize: 30,
-    fontWeight: '800',
-  },
-  unitText: {
-    color: '#64748B',
-    fontSize: 15,
-    marginLeft: 4,
-    fontWeight: '600',
-  },
-  controlCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#0F172A',
-    borderRadius: 20,
+  card: {
+    flex: 0.48,
+    backgroundColor: '#1F2937',
     padding: 20,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  deviceTitleRow: {
-    flexDirection: 'row',
+    borderRadius: 16,
     alignItems: 'center',
-    marginBottom: 6,
   },
-  deviceIcon: {
-    fontSize: 18,
-    marginRight: 8,
-  },
-  controlInfo: {
-    flex: 1,
-  },
-  controlTitle: {
-    color: '#F8FAFC',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  controlSubtitle: {
-    color: '#64748B',
-    fontSize: 13,
-  },
-  controlAction: {
-    minWidth: 50,
-    alignItems: 'flex-end',
-  },
-  systemCard: {
-    backgroundColor: '#0F172A',
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  systemTitle: {
-    color: '#CBD5E1',
+  cardLabel: {
+    color: '#9CA3AF',
     fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  systemItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  systemKey: {
-    color: '#64748B',
-    fontSize: 12,
+  cardValue: {
+    color: '#F9FAFB',
+    fontSize: 28,
+    fontWeight: 'bold',
   },
-  systemVal: {
-    color: '#94A3B8',
-    fontSize: 12,
+  controlSection: {
+    marginTop: 20,
+    backgroundColor: '#1F2937',
+    padding: 20,
+    borderRadius: 16,
+  },
+  sectionTitle: {
+    color: '#F9FAFB',
+    fontSize: 16,
     fontWeight: '600',
+    marginBottom: 15,
+  },
+  relayButton: {
+    paddingVertical: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  relayButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
