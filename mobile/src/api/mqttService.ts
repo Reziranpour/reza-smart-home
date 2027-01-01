@@ -1,75 +1,86 @@
 import Paho from 'paho-mqtt';
 
-const BROKER_HOST = 'c1ed11f1.aka.eu-central-1.emqxsl.com';
-const BROKER_PORT = 8084;
-const CLIENT_ID = 'reza_mobile_' + Math.random().toString(16).substring(2, 8);
+const MQTT_HOST = 'c1ed11f1.aka.eu-central-1.emqxsl.com';
+const MQTT_PORT = 8084;
+const MQTT_PATH = '/mqtt';
+const MQTT_USER = 'rez';
+const MQTT_PASS = '1234567890';
 
-const MQTT_USER = 'reza';
-const MQTT_PASS = '123456'; // در صورت نیاز پسورد پنل EMQX را اصلاح کن
-
-export const TOPIC_RELAY_SET = 'reza_home/relay1/set';
-export const TOPIC_RELAY_STATUS = 'reza_home/relay1/status';
-export const TOPIC_SENSORS = 'reza_home/sensors';
-
-class MQTTService {
+class MqttService {
   private client: Paho.Client | null = null;
   private isConnected = false;
+  private onMessageCallback: ((topic: string, message: string) => void) | null = null;
+  private onStatusChangeCallback: ((connected: boolean) => void) | null = null;
 
-  init(onStatusChange: (status: boolean) => void, onMessageReceived: (topic: string, payload: string) => void) {
-    this.client = new Paho.Client(BROKER_HOST, BROKER_PORT, '/mqtt', CLIENT_ID);
+  connect() {
+    if (this.isConnected) return;
+
+    const clientId = `RN_Reza_${Math.random().toString(16).substring(2, 8)}`;
+    this.client = new Paho.Client(MQTT_HOST, Number(MQTT_PORT), MQTT_PATH, clientId);
 
     this.client.onConnectionLost = (responseObject) => {
       console.log('MQTT Connection Lost:', responseObject.errorMessage);
       this.isConnected = false;
-      onStatusChange(false);
-      setTimeout(() => this.connect(onStatusChange, onMessageReceived), 3000);
+      if (this.onStatusChangeCallback) this.onStatusChangeCallback(false);
+      setTimeout(() => this.connect(), 3000);
     };
 
     this.client.onMessageArrived = (message) => {
-      onMessageReceived(message.destinationName, message.payloadString);
+      if (this.onMessageCallback) {
+        this.onMessageCallback(message.destinationName, message.payloadString);
+      }
     };
 
-    this.connect(onStatusChange, onMessageReceived);
-  }
-
-  private connect(onStatusChange: (status: boolean) => void, onMessageReceived: (topic: string, payload: string) => void) {
-    if (!this.client) return;
-
-    this.client.connect({
+    const options: Paho.ConnectionOptions = {
+      timeout: 10,
       useSSL: true,
       userName: MQTT_USER,
       password: MQTT_PASS,
-      timeout: 10,
       keepAliveInterval: 30,
+      cleanSession: true,
       onSuccess: () => {
-        console.log('MQTT Connected successfully to EMQX!');
+        console.log('MQTT Connected Successfully!');
         this.isConnected = true;
-        onStatusChange(true);
-        this.client?.subscribe(TOPIC_RELAY_STATUS);
-        this.client?.subscribe(TOPIC_SENSORS);
+        if (this.onStatusChangeCallback) this.onStatusChangeCallback(true);
+        this.subscribe('reza_home/relay1/status');
+        this.subscribe('reza_home/sensors');
       },
       onFailure: (err) => {
         console.log('MQTT Connection Failed:', err.errorMessage);
         this.isConnected = false;
-        onStatusChange(false);
-        setTimeout(() => this.connect(onStatusChange, onMessageReceived), 5000);
+        if (this.onStatusChangeCallback) this.onStatusChangeCallback(false);
+        setTimeout(() => this.connect(), 4000);
       },
-    });
+    };
+
+    try {
+      this.client.connect(options);
+    } catch (e) {
+      console.log('Connect error:', e);
+    }
+  }
+
+  subscribe(topic: string) {
+    if (this.client && this.isConnected) {
+      this.client.subscribe(topic);
+    }
   }
 
   publish(topic: string, message: string) {
     if (this.client && this.isConnected) {
       const msg = new Paho.Message(message);
       msg.destinationName = topic;
-      msg.qos = 1;
       this.client.send(msg);
     }
   }
 
-  toggleRelay(currentState: boolean) {
-    const nextCommand = currentState ? 'OFF' : 'ON';
-    this.publish(TOPIC_RELAY_SET, nextCommand);
+  setOnMessage(callback: (topic: string, message: string) => void) {
+    this.onMessageCallback = callback;
+  }
+
+  setOnStatusChange(callback: (connected: boolean) => void) {
+    this.onStatusChangeCallback = callback;
   }
 }
 
-export const mqttService = new MQTTService();
+export const mqttService = new MqttService();
